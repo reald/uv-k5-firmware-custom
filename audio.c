@@ -56,7 +56,7 @@ void AUDIO_PlayBeep(BEEP_Type_t Beep)
 #endif
 
 #ifdef ENABLE_ARDF
-	if ( gARDFPlayEndBeep == false )
+	if ( gARDFPlayBeep == false )
 	{
 	   // ARDF: play sound even when receiving
 #endif	

@@ -483,18 +483,27 @@ void ACTION_BlminTmpOff(void)
 
 void ACTION_ARDFOnOff(void)
 {
-   if ( gSetting_ARDFEnable )
-   {
-      ARDF_DisableGainCheat();
-      gSetting_ARDFEnable = false;
-   }
-   else
-   {
-      gSetting_ARDFEnable = true;
-   }
-   RADIO_SetupAGC(gRxVfo->Modulation == MODULATION_AM, false); // if gSetting_ARDFEnable is set, AGC will be switched off
+    if ( gSetting_ARDFEnable )
+    {
+        // disable
+        ARDF_DisableGainCheat();
+        gSetting_ARDFEnable = false;
+    }
+    else
+    {
+        // enable
+        gSetting_ARDFEnable = true;
 
-   gARDFRequestSaveEEPROM = true;
+        gEeprom.DUAL_WATCH = DUAL_WATCH_OFF;
+        gEeprom.CROSS_BAND_RX_TX = CROSS_BAND_OFF;
+
+        gFlagReconfigureVfos = true;
+        gUpdateStatus        = true;
+
+    }
+    RADIO_SetupAGC(gRxVfo->Modulation == MODULATION_AM, false); // if gSetting_ARDFEnable is set, AGC will be switched off
+
+    gARDFRequestSaveEEPROM = true;
 
 }
 
@@ -518,8 +527,14 @@ void ACTION_ARDFGainMiddle(void)
          // gain cheat active. disable it and go to gain index 0
          ARDF_StopGainCheatFox();
       }
+      else if ( gARDFDFSimpleMode != false )
+      {
+         // default gain for ardf simple mode
+         ardf_gain_index[vfo][activefox] = ARDF_GAIN_INDEX_DF_SIMPLE;
+      }
       else
       {
+            // middle gain (not default!) for normal ardf mode
          ardf_gain_index[vfo][activefox] = ARDF_GAIN_INDEX_MIDDLE;
       }
 

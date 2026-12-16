@@ -28,21 +28,27 @@
 #define ARDF_GAIN_INDEX_DEFAULT 7
 #define ARDF_GAIN_INDEX_DF_SIMPLE 5
 #define ARDF_GAIN_INDEX_MIDDLE 4
-#define ARDF_CYCLE_END_BEEP_S_DEFAULT 12 // warn with beep 12s before end of fox cycle
 #define ARDF_CYCLE_END_BEEP_S_MAX 30
+#define ARDF_FOX_DURATION_MIN 100 // *10ms
+#define ARDF_FOX_DURATION_MAX 99999 // *10ms
 
 #define ARDF_MEM_MODE_FREQ_TOGGLE_S 3 // in frequency mode: toggle memory number and frequency every 3 s
 
+#define ARDF_DEFAULT_CYCLE_END_BEEP_S 12 // warn with beep 12s before end of fox cycle
+#define ARDF_DEFAULT_DF_SIMPLE false
 #define ARDF_DEFAULT_ENABLE true
-#define ARDF_DEFAULT_NUM_FOXES 5
 #define ARDF_DEFAULT_FOX_DURATION 6000 // *10ms
 #define ARDF_DEFAULT_GAIN_REMEMBER 1
-#define ARDF_DEFAULT_DF_SIMPLE false
+#define ARDF_DEFAULT_NUM_FOXES 5
 #define ARDF_DEFAULT_RSSI0AT100M 115
+
 #define ARDF_RSSI0_MAX 226
-#define ARDF_RSSI0_GAINCHEAT_IDX_STEP 9 // signal with gain cheat on is very roughly about 45 dB = 9 * 5 dB/step lower
+#define ARDF_LNA_OFF_ATTEN_DB_VHF 55 // VHF: signal with input lna off is very roughly about 44 dB lower. todo: make calibrateable
+#define ARDF_LNA_OFF_ATTEN_DB_UHF 40 // UHF: signal with input lna off is very roughly about 33 dB lower. todo: make calibrateable
 #define ARDF_LNA_OFF_WITH_GAIN_GAINIDX 3 // gain index in lna off with gain mode. 3 => 15dB
+
 #define ARDF_CLOCK_CORR_TICKS_PER_MIN (+00) // default clock correction
+#define ARDF_LNA_OFF_ATTEN_DB() (gRxVfo->freq_config_RX.Frequency < 28000000 ? ARDF_LNA_OFF_ATTEN_DB_VHF : ARDF_LNA_OFF_ATTEN_DB_UHF)
 
 //#define ARDF_ENABLE_SHOW_DEBUG_DATA
 
@@ -68,14 +74,14 @@ typedef enum
 
 
 extern const t_ardf_gain_table ardf_gain_table[];
-extern const char *ardf_rssi2distance[];
+extern const char * const ardf_rssi2distance[];
 
 extern uint8_t               ardf_gain_index[2][ARDF_NUM_FOX_MAX];
 extern t_ardf_gain_cheat_type ardf_type_gain_cheat[2][ARDF_NUM_FOX_MAX];
 
 extern volatile uint32_t     gARDFTime10ms;
-extern uint32_t              gARDFCnt10ms;
-extern uint32_t              gARDFCnt10msCorr;
+extern volatile uint32_t     gARDFCnt10ms;
+extern volatile uint32_t     gARDFCnt10msCorr;
 extern uint32_t              gARDFFoxDuration10ms;
 extern uint32_t              gARDFFoxDuration10ms_corr;
 extern uint8_t               gARDFNumFoxes;
@@ -83,7 +89,7 @@ extern uint8_t               gARDFActiveFox;
 extern uint8_t               gARDFGainRemember;
 extern uint8_t               gARDFCycleEndBeep_s;
 extern bool                  gARDFDFSimpleMode;
-extern bool                  gARDFPlayEndBeep;
+extern bool                  gARDFPlayBeep;
 extern unsigned int          gARDFRssiMax;
 extern uint8_t               gARDFMemModeFreqToggleCnt_s;
 extern bool                  gARDFRequestSaveEEPROM;
@@ -95,7 +101,7 @@ extern int16_t               gARDFDistanceIdx;
 
 #ifdef ARDF_ENABLE_SHOW_DEBUG_DATA
 extern int16_t               gARDFdebug;
-extern int16_t               gARDFdebug2;
+extern uint32_t              gARDFdebug2;
 #endif
 
 
@@ -105,12 +111,12 @@ extern void ARDF_500ms(void);
 extern void ARDF_init(void);
 extern void ARDF_GainIncr(void);
 extern void ARDF_GainDecr(void);
-extern uint8_t ARDF_Get_GainIndex(uint8_t vfo);
+extern uint8_t ARDF_GetGainIndex(uint8_t vfo);
 extern bool ARDF_ActVfoHasGainRemember(uint8_t vfo);
 extern void ARDF_ActivateGainIndex(void);
 extern int32_t ARDF_GetRestTime_s(void);
-extern int8_t ARDF_Get_GainDiff(void);
-extern int8_t ARDF_Get_GainDB(void);
+extern int8_t ARDF_GetGainDiff(void);
+extern int8_t ARDF_GetGainDB(void);
 extern void ARDF_DoGainCheat(void);
 extern void ARDF_UndoGainCheat(void);
 extern void ARDF_StopGainCheatFox(void);

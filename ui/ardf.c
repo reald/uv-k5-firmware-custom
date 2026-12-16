@@ -39,6 +39,8 @@ static void UI_DisplayARDF_Mod(VFO_Info_t *vfoInfo, uint8_t vfo, uint8_t line, b
 
    ModulationMode_t mod = vfoInfo->Modulation;
 
+   void (*print_string)(const char*, uint8_t, uint8_t, uint8_t) = bold ? UI_PrintStringSmallBold : UI_PrintStringSmallNormal;
+
    sprintf(buffer, "%c", 'A' + vfo );
 
    char *bw = NULL;
@@ -65,20 +67,10 @@ static void UI_DisplayARDF_Mod(VFO_Info_t *vfoInfo, uint8_t vfo, uint8_t line, b
          break;
    }
 
-   if ( bold != false )
-   {
-      UI_PrintStringSmallBold(buffer, 0, 0, line);
-      UI_PrintStringSmallBold(gModulationStr[mod], 12, 36, line); // modulation
+   print_string(buffer, 0, 0, line);
+   print_string(gModulationStr[mod], 12, 36, line); // modulation
+   print_string(bw, 42, 58, line);
 
-      UI_PrintStringSmallBold(bw, 42, 58, line);
-   }
-   else
-   {
-      UI_PrintStringSmallNormal(buffer, 0, 0, line);
-      UI_PrintStringSmallNormal(gModulationStr[mod], 12, 36, line); // modulation
-
-      UI_PrintStringSmallNormal(bw, 42, 58, line);
-   }
 }
 
 
@@ -111,11 +103,11 @@ void UI_DisplayARDF_RSSIBar_Simple(uint8_t line)
    uint8_t *p_line = gFrameBuffer[line];
 
    level = UI_ARDF_dBm2level(BK4819_GetRSSI_dBm());
-   level_max = UI_ARDF_dBm2level((gARDFRssiMax / 2) - 160);
+   level_max = UI_ARDF_dBm2level( (int16_t)(gARDFRssiMax / 2) - 160 );
 
    uint8_t barslice = 0xFF;
 
-   for(uint8_t i = 0; i < 9; i++)
+   for ( uint8_t i = 0; i < 9; i++ )
    {
       if ( i >= level )
       {
@@ -145,6 +137,14 @@ void UI_DisplayARDF_RSSIBar(bool updatenow)
    const uint8_t xpos = 52;
    const uint8_t bars = 10;
 
+   const char hollowBar[] =
+   {
+      0b01111111,
+      0b01000001,
+      0b01000001,
+      0b01111111
+   };
+
    char buffer[16];
 
    uint8_t s_level = 0;
@@ -157,7 +157,7 @@ void UI_DisplayARDF_RSSIBar(bool updatenow)
    memset(p_line, 0, LCD_WIDTH);
 
    int16_t rssi_dBm = BK4819_GetRSSI_dBm()
-                      + ARDF_Get_GainDiff() // shows the signal strength before the attenuators/lnas, not attenuated amplitude
+                      + ARDF_GetGainDiff() // shows the signal strength before the attenuators/lnas, not attenuated amplitude
                       + dBmCorrTable[gRxVfo->Band];
 
    s_level = UI_ARDF_dBm2level(rssi_dBm);
@@ -188,14 +188,6 @@ void UI_DisplayARDF_RSSIBar(bool updatenow)
    {
       add_space = (i >= 5) ? 1 : 0;
 
-      const char hollowBar[] =
-      {
-         0b01111111,
-         0b01000001,
-         0b01000001,
-         0b01111111
-      };
-
       if ( i < (bars-1) )
       {
          for ( uint8_t j = 0; j < 4; j++ )
@@ -209,6 +201,7 @@ void UI_DisplayARDF_RSSIBar(bool updatenow)
       }
    }
 
+   // rssi0
    sprintf(buffer, "%3d", gRssi0Max);
    UI_PrintStringSmallNormal(buffer, 103, 127, line);
 
@@ -241,32 +234,34 @@ void UI_DisplayARDF_Timer(void)
 
    UI_DisplayFrequency(buffer, 12, 0, false);
 
-   // note: ST7565_BlitLine(0/1) for this screen update is called in UI_DisplayARDF_RSSI()
+   // note: ST7565_BlitLine(0/1) for this screen update is called in UI_DisplayARDF_Distance()
 }
 
 
 
 void UI_DisplayARDF_RSSI(void)
 {
+   const uint8_t start_col = 92;
    char buffer[4];
 
    if ( gLowBattery && !gLowBatteryConfirmed && (gARDFDFSimpleMode==0) )
       return;
 
    sprintf(buffer, "%03d", gARDFRssiMax);
-   UI_DisplayFrequency(buffer, 89, 0, false);
 
-   ST7565_BlitLine(0);
-   ST7565_BlitLine(1);
+   UI_PrintString(buffer, start_col, 127, 4, 10); // 7 pixel font, 10 pixel distance by padding 3 empty columns behind character
+
+   ST7565_BlitLine(4);
+   ST7565_BlitLine(5);
 }
 
 
 
 void UI_DisplayARDF_Distance(bool updatenow)
 {
-   const uint8_t start_col = 89;
+   const uint8_t start_col = 87;
    char buffer[8];
-   uint8_t *p_line = gFrameBuffer[3];
+   uint8_t *p_line;
    int16_t distance_idx = gARDFDistanceIdx;
 
    if ( gLowBattery && !gLowBatteryConfirmed && (gARDFDFSimpleMode==0) )
@@ -277,10 +272,10 @@ void UI_DisplayARDF_Distance(bool updatenow)
       // only in ARDF mode, not in DF simple
 
       // erase screenbuffer because following string has variable length and does not overwrite everything
-      p_line = gFrameBuffer[4];
+      p_line = gFrameBuffer[0];
       memset(&p_line[start_col], 0x00, LCD_WIDTH - start_col);
 
-      p_line = gFrameBuffer[5];
+      p_line = gFrameBuffer[1];
       memset(&p_line[start_col], 0x00, LCD_WIDTH - start_col);
 
       if ( (gARDFRssi0At100m != 0) && (0 <= distance_idx) )
@@ -288,22 +283,14 @@ void UI_DisplayARDF_Distance(bool updatenow)
          // meters only if active and stable value available
          sprintf(buffer, "%s", ardf_rssi2distance[distance_idx]);
 
-         if ( strlen(buffer) == 3 )
-         {
-            UI_PrintString(buffer, start_col+3, 127, 4, 10); // 7 pixel font, 10 pixel distance by padding 3 empty columns behind character
-      }
-         else if ( strlen(buffer) == 4 )
-         {
-            UI_PrintString(buffer, start_col+3, 127, 4, 8); // 7 pixel font, 8 pixel distance by padding 1 empty columns behind character
-   }
-
+         UI_DisplayFrequency(buffer, start_col+(LCD_WIDTH-start_col)/2, 0, true);
       }
    }
 
    if ( updatenow != false )
    {
-      ST7565_BlitLine(4);
-      ST7565_BlitLine(5);
+      ST7565_BlitLine(0);
+      ST7565_BlitLine(1);
    }
 
 }
@@ -315,8 +302,12 @@ void UI_DisplayARDF_Debug(void)
 {
    char buffer[17];
 
+   // clear line
+   memset(gFrameBuffer[3], 0, LCD_WIDTH);
+
    sprintf(buffer, "> %d - %d", gARDFdebug, gARDFdebug2);
    UI_PrintStringSmallNormal(buffer, 2, 0, 3);
+
    ST7565_BlitLine(3);
 }
 #endif
@@ -330,7 +321,7 @@ void UI_DisplayARDF_FreqCh(void)
    uint8_t vfo = gEeprom.RX_VFO;
    uint8_t line = (2 + 4*gARDFDFSimpleMode);
    uint8_t *p_line = gFrameBuffer[line];
-   t_ardf_gain_cheat_type activeGainCheatType = ARDF_ActiveGainCheatType(vfo);
+   const t_ardf_gain_cheat_type active_gain_cheat_type = ARDF_ActiveGainCheatType(vfo);
 
    if ( gLowBattery && !gLowBatteryConfirmed && (gARDFDFSimpleMode==0) )
       return;
@@ -338,8 +329,8 @@ void UI_DisplayARDF_FreqCh(void)
    // clear half line with frequency
    memset(p_line + start_col, 0, LCD_WIDTH - start_col);
 
-   if ( ( IS_FREQ_CHANNEL(gEeprom.ScreenChannel[vfo]) && (activeGainCheatType == ARDF_NO_GAIN_CHEAT) )
-          || ( (gARDFMemModeFreqToggleCnt_s >= ARDF_MEM_MODE_FREQ_TOGGLE_S) && (gInputBoxIndex == 0) ) )
+   if ( ( IS_FREQ_CHANNEL(gEeprom.ScreenChannel[vfo]) && (active_gain_cheat_type == ARDF_NO_GAIN_CHEAT) )
+        || ( (gARDFMemModeFreqToggleCnt_s >= ARDF_MEM_MODE_FREQ_TOGGLE_S) && (gInputBoxIndex == 0) ) )
    {
       // frequency mode without gain cheat
       // or (frequency is shown anyway (memory mode or gain cheat mode) and no input)
@@ -365,46 +356,60 @@ void UI_DisplayARDF_FreqCh(void)
       }
 
    }
-   else if ( activeGainCheatType != ARDF_NO_GAIN_CHEAT )
+   else if ( active_gain_cheat_type != ARDF_NO_GAIN_CHEAT )
    {
       // gain cheat active
 
-      if ( (gInputBoxIndex == 0) && (activeGainCheatType == ARDF_INT_LNA_OFF_WITH_GAIN) )
+      const char *text = NULL;
+
+      if ( gInputBoxIndex == 0 )
       {
-         sprintf(buffer, "LNA O%+2d", ARDF_Get_GainDB() );
+         // no frequency/memory input
+         switch ( active_gain_cheat_type )
+         {
+            case ARDF_INT_LNA_OFF_WITH_GAIN:
+               sprintf( buffer, "LNA O%+2d", ARDF_GetGainDB() );
+               text = buffer;
+               break;
+            case ARDF_INT_LNA_OFF:
+                text = "LNA OFF";
+                break;
+            case ARDF_HARMONIC_2:
+                text = "2. HARM";
+                break;
+            case ARDF_HARMONIC_3:
+                text = "3. HARM";
+                break;
+            default:
+                break;
+         }
       }
-      else if ( (gInputBoxIndex == 0) && (activeGainCheatType == ARDF_INT_LNA_OFF) )
+
+      if ( text == NULL )
       {
-         sprintf(buffer, "LNA OFF" );
-      }
-      else if ( (gInputBoxIndex == 0) && (activeGainCheatType == ARDF_HARMONIC_2) )
-      {
-         sprintf(buffer, "2. HARM" );
-      }
-      else if ( (gInputBoxIndex == 0) && (activeGainCheatType == ARDF_HARMONIC_3) )
-      {
-         sprintf(buffer, "3. HARM" );
-      }
-      else
-      {
+         // input running: show the input text
          if ( IS_FREQ_CHANNEL(gEeprom.ScreenChannel[vfo]) )
          {
+            // frequency mode
             const char * ascii = INPUTBOX_GetAscii();
             sprintf(buffer, "%.3s.%.3s", ascii, ascii + 3);
          }
          else
          {
-            sprintf(buffer, "M%.3s", INPUTBOX_GetAscii() );  // show the input text
+            // memory mode
+            sprintf(buffer, "M%.3s", INPUTBOX_GetAscii() );
          }
+         text = buffer;
       }
+
 
       if ( gARDFDFSimpleMode==0 )
       {
-         UI_PrintStringSmallBold(buffer, start_col, 0, line);
+         UI_PrintStringSmallBold(text, start_col, 0, line);
       }
       else
       {
-         UI_PrintStringSmallNormal(buffer, start_col, 0, line);
+         UI_PrintStringSmallNormal(text, start_col, 0, line);
       }
 
    }
@@ -439,8 +444,9 @@ void UI_DisplayARDF_FreqCh(void)
 
 void UI_DisplayARDF(void)
 {
+   const uint8_t vfo = gEeprom.RX_VFO;
+   const t_ardf_gain_cheat_type gain_cheat_type = ARDF_ActiveGainCheatType(vfo);
    char buffer[16];
-   uint8_t vfo = gEeprom.RX_VFO;
    uint8_t xpos = 0;
 
    UI_DisplayClear();
@@ -456,6 +462,7 @@ void UI_DisplayARDF(void)
 
    if ( gARDFNumFoxes > 0 )
    {
+      // active fox and timer
       uint8_t activefox = gARDFActiveFox + 1;
       if ( activefox >= 10 )
          activefox = 0;
@@ -467,25 +474,22 @@ void UI_DisplayARDF(void)
       xpos = 57;
    }
 
-   if ( (ARDF_ActVfoHasGainRemember(vfo) != false) && (ARDF_ActiveGainCheatType(vfo) != ARDF_NO_GAIN_CHEAT) )
+   // gain index
+   if ( ARDF_ActiveGainCheatType(vfo) != ARDF_NO_GAIN_CHEAT )
    {
-      // gain cheat and gain remember active
-      sprintf(buffer, "%d", -(int8_t)ardf_type_gain_cheat[vfo][gARDFActiveFox] );
-   }
-   else if ( (ARDF_ActVfoHasGainRemember(vfo) == false) && (ARDF_ActiveGainCheatType(vfo) != ARDF_NO_GAIN_CHEAT) )
-   {
-      // gain cheat active and gain remember not active
-      sprintf(buffer, "%d", -(int8_t)ardf_type_gain_cheat[vfo][0] );
+      // gain cheat active
+      sprintf(buffer, "%d", -(int8_t)gain_cheat_type );
    }
    else
    {
       // show normal index
-      sprintf(buffer, "%02d", ARDF_Get_GainIndex(vfo) );
+      sprintf(buffer, "%02d", ARDF_GetGainIndex(vfo) );
    }
 
    UI_DisplayFrequency(buffer, xpos, 0, false);
 
-   UI_DisplayARDF_RSSI();
+   // predicted fox distance
+   UI_DisplayARDF_Distance(false);
 
 
    /* 2. small line: active vfo */
@@ -559,9 +563,9 @@ void UI_DisplayARDF(void)
 
    }
 
-   /* 4b. distance prediction */
+   /* 4b. RSSI */
 
-   UI_DisplayARDF_Distance(false);
+   UI_DisplayARDF_RSSI();
 
    /* 5. small line: inactive vfo (but not in DF simple) */
 

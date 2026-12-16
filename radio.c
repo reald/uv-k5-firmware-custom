@@ -598,19 +598,19 @@ void RADIO_SetupRegisters(bool switchToForeground)
 		gRxVfo->SquelchCloseGlitchThresh, gRxVfo->SquelchOpenGlitchThresh);
 
 	#ifdef ENABLE_ARDF
-        if ( (gSetting_ARDFEnable)
-			 && ( (ARDF_ActiveGainCheatType(gEeprom.RX_VFO) == ARDF_INT_LNA_OFF)
-				|| (ARDF_ActiveGainCheatType(gEeprom.RX_VFO) == ARDF_INT_LNA_OFF_WITH_GAIN) ) )
-        {
-        	// if ARDF is on and rx path is switched off keep this setting
-        }
-        else
-		{
-			BK4819_PickRXFilterPathBasedOnFrequency(Frequency);
-		}
-	#else
-		BK4819_PickRXFilterPathBasedOnFrequency(Frequency);
+	const t_ardf_gain_cheat_type gain_cheat_type = ARDF_ActiveGainCheatType(gEeprom.RX_VFO);
+
+	if ( (gSetting_ARDFEnable)
+		 && ( (gain_cheat_type == ARDF_INT_LNA_OFF)
+			|| (gain_cheat_type == ARDF_INT_LNA_OFF_WITH_GAIN) ) )
+	{
+		// if ARDF is on and rx path is switched off keep this setting
+	}
+	else
 	#endif
+	{
+		BK4819_PickRXFilterPathBasedOnFrequency(Frequency);
+	}
 
 	// what does this in do ?
 	BK4819_ToggleGpioOut(BK4819_GPIO0_PIN28_RX_ENABLE, true);
@@ -781,6 +781,17 @@ void RADIO_SetupRegisters(bool switchToForeground)
 void RADIO_SetTxParameters(void)
 {
 	BK4819_FilterBandwidth_t Bandwidth = gCurrentVfo->CHANNEL_BANDWIDTH;
+
+#ifdef ENABLE_PREVENT_TX
+	return;
+#endif
+
+#ifdef ENABLE_ARDF
+	if ( gSetting_ARDFEnable )
+	{
+		return;
+	}
+#endif
 
 	AUDIO_AudioPathOff();
 

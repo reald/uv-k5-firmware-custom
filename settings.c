@@ -49,7 +49,7 @@ void SETTINGS_InitEEPROM(void)
 	// 0E70..0E77
 	EEPROM_ReadBuffer(0x0E70, Data, 8);
 	gEeprom.CHAN_1_CALL          = IS_MR_CHANNEL(Data[0]) ? Data[0] : MR_CHANNEL_FIRST;
-	gEeprom.SQUELCH_LEVEL        = (Data[1] < 10) ? Data[1] : 1;
+	gEeprom.SQUELCH_LEVEL        = (Data[1] < 10) ? Data[1] : 0;
 	gEeprom.TX_TIMEOUT_TIMER     = (Data[2] < 11) ? Data[2] : 1;
 	#ifdef ENABLE_NOAA
 		gEeprom.NOAA_AUTO_SCAN   = (Data[3] <  2) ? Data[3] : false;
@@ -71,7 +71,7 @@ void SETTINGS_InitEEPROM(void)
 	gEeprom.CHANNEL_DISPLAY_MODE  = (Data[1] < 4) ? Data[1] : MDF_FREQUENCY;    // 4 instead of 3 - extra display mode
 	gEeprom.CROSS_BAND_RX_TX      = (Data[2] < 3) ? Data[2] : CROSS_BAND_OFF;
 	gEeprom.BATTERY_SAVE          = (Data[3] < 5) ? Data[3] : 4;
-	gEeprom.DUAL_WATCH            = (Data[4] < 3) ? Data[4] : DUAL_WATCH_CHAN_A;
+	gEeprom.DUAL_WATCH            = (Data[4] < 3) ? Data[4] : DUAL_WATCH_OFF;
 	gEeprom.BACKLIGHT_TIME        = (Data[5] < ARRAY_SIZE(gSubMenu_BACKLIGHT)) ? Data[5] : 3;
 	gEeprom.TAIL_TONE_ELIMINATION = (Data[6] < 2) ? Data[6] : false;
 	gEeprom.VFO_OPEN              = (Data[7] < 2) ? Data[7] : true;
@@ -263,7 +263,7 @@ void SETTINGS_InitEEPROM(void)
 		gARDFFoxDuration10ms = ARDF_DEFAULT_FOX_DURATION;
 	}
 
-	if ( gARDFFoxDuration10ms < 100 )
+	if ( (gARDFFoxDuration10ms < ARDF_FOX_DURATION_MIN) || (gARDFFoxDuration10ms > ARDF_FOX_DURATION_MAX) )
 	{
 		gARDFFoxDuration10ms = ARDF_DEFAULT_FOX_DURATION;
 	}
@@ -271,19 +271,33 @@ void SETTINGS_InitEEPROM(void)
 	// read second part
 	EEPROM_ReadBuffer(0x0F28, Data, 8);
 
-	memcpy(&gARDFClockCorrAddTicksPerMin, &Data[0], sizeof(gARDFClockCorrAddTicksPerMin));
-
-	if ( (gARDFClockCorrAddTicksPerMin < -500) || (gARDFClockCorrAddTicksPerMin > 500) )
+	if ( (Data[0] == 0xFF) && (Data[1] == 0xFF) )
 	{
+		// eeprom empty
 		gARDFClockCorrAddTicksPerMin = ARDF_CLOCK_CORR_TICKS_PER_MIN;
 	}
+	else
+	{
+		memcpy(&gARDFClockCorrAddTicksPerMin, &Data[0], sizeof(gARDFClockCorrAddTicksPerMin));
+
+		if ( (gARDFClockCorrAddTicksPerMin < -500) || (gARDFClockCorrAddTicksPerMin > 500) )
+		{
+			gARDFClockCorrAddTicksPerMin = ARDF_CLOCK_CORR_TICKS_PER_MIN;
+		}
+	}
+	gARDFFoxDuration10ms_corr = (uint32_t)( (int32_t)gARDFFoxDuration10ms + ( (int32_t)gARDFFoxDuration10ms * (int32_t)gARDFClockCorrAddTicksPerMin)/6000 );
 
 	if ( Data[2] != 0xFF )
 	{
 		gSetting_ARDFEnable = Data[2] & 0x01;
-		gARDFNumFoxes = (Data[2] >> 1) & 0x0f;
 		gARDFGainRemember = (Data[2] >> 5) & 0x03;
 		gARDFDFSimpleMode = (Data[2] >> 7) & 0x01;
+		gARDFNumFoxes = (Data[2] >> 1) & 0x0f;
+
+		if ( gARDFNumFoxes > ARDF_NUM_FOX_MAX )
+		{
+			gARDFNumFoxes = ARDF_NUM_FOX_MAX;
+		}
 	}
 	else
 	{
@@ -292,24 +306,24 @@ void SETTINGS_InitEEPROM(void)
 		gARDFNumFoxes = ARDF_DEFAULT_NUM_FOXES;
 		gARDFGainRemember = ARDF_DEFAULT_GAIN_REMEMBER;
 		gARDFDFSimpleMode = ARDF_DEFAULT_DF_SIMPLE;
-		gARDFClockCorrAddTicksPerMin = ARDF_CLOCK_CORR_TICKS_PER_MIN;
+
+		gEeprom.DUAL_WATCH = DUAL_WATCH_OFF;
+		gEeprom.CROSS_BAND_RX_TX = CROSS_BAND_OFF;
+		gEeprom.SQUELCH_LEVEL = 0;
 	}
 
-	gARDFFoxDuration10ms_corr = (uint32_t)( (int32_t)gARDFFoxDuration10ms + ( (int32_t)gARDFFoxDuration10ms * (int32_t)gARDFClockCorrAddTicksPerMin)/6000 );
-
-	if ( Data[3] != 0xFF )
+	if ( (Data[3] != 0xFF) && (Data[3] <= ARDF_CYCLE_END_BEEP_S_MAX) )
 	{
 		gARDFCycleEndBeep_s = Data[3];
 	}
 	else
 	{
 		// eeprom empty. use defaults
-		gARDFCycleEndBeep_s = ARDF_CYCLE_END_BEEP_S_DEFAULT;
+		gARDFCycleEndBeep_s = ARDF_DEFAULT_CYCLE_END_BEEP_S;
 	}
 
-
-        
 #endif
+
 	
 	// 0F40..0F47
 	EEPROM_ReadBuffer(0x0F40, Data, 8);
@@ -527,6 +541,8 @@ void SETTINGS_SaveFM(void)
 			EEPROM_WriteBuffer(0x0E40 + (i * 8), &gFM_Channels[i * 4]);
 	}
 #endif
+
+
 
 #ifdef ENABLE_ARDF
 
@@ -752,7 +768,16 @@ void SETTINGS_SaveChannel(uint8_t Channel, uint8_t VFO, const VFO_Info_t *pVFO, 
 			uint32_t _32[2];
 		} State;
 
+#ifdef ENABLE_ARDF
+		if ( ARDF_ActiveGainCheatType(VFO) >= ARDF_HARMONIC_2 )
+		{
+			// save channel means vfo settings changed. disable gain cheat
+			ARDF_StopGainCheatVfo();
+		}
+#endif
+
 		State._32[0] = pVFO->freq_config_RX.Frequency;
+
 		State._32[1] = pVFO->TX_OFFSET_FREQUENCY;
 		EEPROM_WriteBuffer(OffsetVFO + 0, State._32);
 

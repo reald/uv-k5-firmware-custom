@@ -23,9 +23,6 @@
 #include "ui/inputbox.h"
 #include "misc.h"
 
-#ifndef ARRAY_SIZE
-	#define ARRAY_SIZE(arr) (sizeof(arr)/sizeof((arr)[0]))
-#endif
 
 void UI_GenerateChannelString(char *pString, const uint8_t Channel)
 {
@@ -147,37 +144,93 @@ void UI_PrintStringSmallBufferBold(const char *pString, uint8_t * buffer)
 
 void UI_DisplayFrequency(const char *string, uint8_t X, uint8_t Y, bool center)
 {
-	const unsigned int char_width  = 13;
-	uint8_t           *pFb0        = gFrameBuffer[Y] + X;
-	uint8_t           *pFb1        = pFb0 + 128;
-	bool               bCanDisplay = false;
+    const unsigned int digit_width = 13;
+    const unsigned int char_width = 10;
+    const unsigned int dot_width = 3;
+    uint8_t *pFb0;
+    uint8_t *pFb1;
+    bool bCanDisplay = false;
+    unsigned int width = 0;
 
-	uint8_t len = strlen(string);
-	for(int i = 0; i < len; i++) {
-		char c = string[i];
-		if(c=='-') c = '9' + 1;
-		if (bCanDisplay || c != ' ')
-		{
-			bCanDisplay = true;
-			if(c>='0' && c<='9' + 1) {
-				memcpy(pFb0 + 2, gFontBigDigits[c-'0'],                  char_width - 3);
-				memcpy(pFb1 + 2, gFontBigDigits[c-'0'] + char_width - 3, char_width - 3);
-			}
-			else if(c=='.') {
-				*pFb1 = 0x60; pFb0++; pFb1++;
-				*pFb1 = 0x60; pFb0++; pFb1++;
-				*pFb1 = 0x60; pFb0++; pFb1++;
-				continue;
-			}
+    size_t len = strlen(string);
 
-		}
-		else if (center) {
-			pFb0 -= 6;
-			pFb1 -= 6;
-		}
-		pFb0 += char_width;
-		pFb1 += char_width;
-	}
+    for ( size_t i = 0; i < len; i++ )
+    {
+        char c = string[i];
+
+        if (!bCanDisplay && c == ' ')
+            continue;   /* leading space: no width */
+
+        bCanDisplay = true;
+
+        if ( c == '.' )
+        {
+            width += dot_width;
+        }
+        else if ( (c == '-') || (('0' <= c) && (c <= '9')) )
+        {
+            width += digit_width;
+        }
+        else if ( (' ' < c) && (c < 127) )
+        {
+            width += char_width;
+        }
+
+    }
+
+    if (center)
+    {
+        unsigned int shift = width / 2;
+        X = (X >= shift) ? (X - shift) : 0;
+    }
+
+    pFb0 = gFrameBuffer[Y] + X;
+    pFb1 = pFb0 + 128;
+    bCanDisplay = false;
+
+    for ( size_t i = 0; i < len; i++ )
+    {
+        char c = string[i];
+        if (c == '-')
+        {
+            c = '9' + 1;
+        }
+
+        if ( bCanDisplay || c != ' ' )
+        {
+            bCanDisplay = true;
+
+            if ( ('0' <= c) && (c <= '9' + 1) )
+            {
+                memcpy(pFb0 + 2, gFontBigDigits[c - '0'], digit_width - 3);
+                memcpy(pFb1 + 2, gFontBigDigits[c - '0'] + digit_width - 3, digit_width - 3);
+                pFb0 += digit_width;
+                pFb1 += digit_width;
+
+            }
+            else if ( c == '.' )
+            {
+                *pFb1++ = 0x60;
+                *pFb1++ = 0x60;
+                *pFb1++ = 0x60;
+                pFb0 += dot_width;
+                continue;
+            }
+            else if ( (' ' < c) && (c < 127) )
+            {
+                memcpy(pFb0 + 2, &gFontBig[c - ' ' - 1][0], 7);
+                memcpy(pFb1 + 2, &gFontBig[c - ' ' - 1][7], 7);
+                pFb0 += char_width;
+                pFb1 += char_width;
+            }
+        }
+        else
+        {
+            // ignore leading spaces
+            continue;
+        }
+
+    }
 }
 
 void UI_DrawPixelBuffer(uint8_t (*buffer)[128], uint8_t x, uint8_t y, bool black)

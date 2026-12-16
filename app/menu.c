@@ -46,9 +46,6 @@
 #include "app/ardf.h"
 #endif
 
-#ifndef ARRAY_SIZE
-	#define ARRAY_SIZE(x) (sizeof(x) / sizeof(x[0]))
-#endif
 
 uint8_t gUnlockAllTxConfCnt;
 
@@ -212,12 +209,12 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
 			break;
 
 #ifdef ENABLE_ARDF
-                
+
 		case MENU_ARDF:
 			//*pMin = 0;
 			*pMax = ARRAY_SIZE(gSubMenu_ARDF) - 1;
 			break;
-                
+
 		case MENU_ARDF_NUMFOXES:
 			//*pMin = 0;
 			*pMax = ARDF_NUM_FOX_MAX;
@@ -235,7 +232,7 @@ int MENU_GetLimits(uint8_t menu_id, int32_t *pMin, int32_t *pMax)
 
 		case MENU_ARDF_RSSI0_100M:
 			//*pMin = 0;
-			*pMax = 226;
+			*pMax = ARDF_RSSI0_MAX;
 			break;
 
 		case MENU_ARDF_CYCLE_END_BEEP:
@@ -507,7 +504,7 @@ void MENU_AcceptSetting(void)
 
 
 #ifdef ENABLE_ARDF
-		
+
 		case MENU_ARDF:
 
 			if ( gSubMenuSelection == 2 )
@@ -518,19 +515,19 @@ void MENU_AcceptSetting(void)
 				// DF simple settings
 				gARDFNumFoxes = 0;
 				gARDFGainRemember = 0;
-				gEeprom.SQUELCH_LEVEL = 0;
-				ARDF_DisableGainCheat();
 			}
 
 			if ( (gSubMenuSelection & 0x01) != 0 )
 			{
 				// an ARDF mode was switched on. make sure to use RxMode MAIN_ONLY!
+				ARDF_DisableGainCheat();
 				gEeprom.DUAL_WATCH = DUAL_WATCH_OFF;
 				gEeprom.CROSS_BAND_RX_TX = CROSS_BAND_OFF;
+				gEeprom.SQUELCH_LEVEL = 0;
 
 				gVfoConfigureMode    = VFO_CONFIGURE;
 				gFlagReconfigureVfos = true;
-				gUpdateStatus        = true;
+				gUpdateStatus = true;
 			}
 
 			if ( ((gSetting_ARDFEnable & 0x01) + (gARDFDFSimpleMode << 1)) != gSubMenuSelection )
@@ -540,6 +537,21 @@ void MENU_AcceptSetting(void)
 
 				gSetting_ARDFEnable = gSubMenuSelection & 0x01;
 				gARDFDFSimpleMode = (gSubMenuSelection >> 1) & 0x01;
+
+				if ( (gSetting_ARDFEnable != false) && (gARDFDFSimpleMode == false) )
+				{
+					// normal ardf mode activated
+					if ( (gARDFNumFoxes == 0) && (gARDFGainRemember == 0) )
+					{
+						// maybe we had df simple before. restore defaults
+						gARDFNumFoxes = ARDF_DEFAULT_NUM_FOXES;
+						gARDFGainRemember = ARDF_DEFAULT_GAIN_REMEMBER;
+					}
+				}
+
+				// change to default gain
+				ARDF_init();
+				ARDF_ActivateGainIndex();
 
 				RADIO_SetupAGC(gRxVfo->Modulation == MODULATION_AM, false); // if gSetting_ARDFEnable is set, AGC will be switched off
 
@@ -553,7 +565,15 @@ void MENU_AcceptSetting(void)
 			if ( gARDFNumFoxes != gSubMenuSelection )
 			{
 				// value updated
+				ARDF_DisableGainCheat(); // always disable gain cheat if ardf mode is changed
+
 				gARDFNumFoxes = gSubMenuSelection;
+				if ( (gARDFActiveFox + 1) > gARDFNumFoxes )
+				{
+					// active fox number bigger than allowed
+					gARDFActiveFox = 0;
+					ARDF_ActivateGainIndex();
+				}
 
 				gARDFRequestSaveEEPROM = true;
 			}
@@ -561,7 +581,9 @@ void MENU_AcceptSetting(void)
 
 		case MENU_ARDF_FOXDURATION:
 
-			if ( gARDFFoxDuration10ms != (uint32_t)gSubMenuSelection )
+			if ( (gARDFFoxDuration10ms != (uint32_t)gSubMenuSelection)
+				&& (gSubMenuSelection >= ARDF_FOX_DURATION_MIN)
+				&& (gSubMenuSelection <= ARDF_FOX_DURATION_MAX) )
 			{
 				// value updated
 				gARDFFoxDuration10ms = gSubMenuSelection;
@@ -573,8 +595,35 @@ void MENU_AcceptSetting(void)
 
 		case MENU_ARDF_SETFOX:
 
-			gARDFActiveFox = gSubMenuSelection - 1;
+			if ( gARDFActiveFox != (gSubMenuSelection - 1) )
+			{
+				// value updated
+				uint8_t vfo = gEeprom.RX_VFO;
 
+				if ( gSetting_ARDFEnable
+					&& (ARDF_ActVfoHasGainRemember(vfo) != false)
+					&& (ARDF_ActiveGainCheatType(vfo) != ARDF_NO_GAIN_CHEAT) )
+				{
+					// disable gain cheat for old fox. only necessary if gain remember is active, because without gain remember the gain setting is kept for next fox
+					ARDF_UndoGainCheat();
+				}
+
+				// change active fox
+				gARDFActiveFox = gSubMenuSelection - 1;
+
+				// restore gain cheat if gain remember is active. only necessary if gain remember is active, because without gain remember the gain setting is kept for next fox
+				if ( gSetting_ARDFEnable
+					&& (ARDF_ActVfoHasGainRemember(vfo) != false)
+					&& (ardf_type_gain_cheat[vfo][gARDFActiveFox] != ARDF_NO_GAIN_CHEAT)
+					// && (vfo_gaincheat_delay == 0) // vfo not changed shortly -> variable not available here, however vfo change and setfox cannot be changed together that fast -> OK
+					)
+				{
+					ARDF_DoGainCheat();
+				}
+
+				ARDF_ActivateGainIndex();
+
+				}
 			return;
 
 		case MENU_ARDF_TIME_RESET:
@@ -588,10 +637,11 @@ void MENU_AcceptSetting(void)
 			if ( gARDFGainRemember != gSubMenuSelection )
 			{
 				// value updated
-				gARDFGainRemember = gSubMenuSelection;
 
 				// disable gain cheat if gain remember is switched. could be more precise but (too) many cases to be covered.
 				ARDF_DisableGainCheat();
+
+				gARDFGainRemember = gSubMenuSelection;
 
 				gARDFRequestSaveEEPROM = true;
 			}
@@ -1088,11 +1138,11 @@ void MENU_ShowCurrentSetting(void)
                gSubMenuSelection = 1;
             }
 			break;
-			
+
 		case MENU_ARDF_NUMFOXES:
 			gSubMenuSelection = gARDFNumFoxes;
 			break;
-			
+
 		case MENU_ARDF_FOXDURATION:
 			gSubMenuSelection = gARDFFoxDuration10ms;
 			break;
@@ -1104,7 +1154,7 @@ void MENU_ShowCurrentSetting(void)
 		case MENU_ARDF_TIME_RESET:
 			gSubMenuSelection = 0;
 			break;
-		
+
 		case MENU_ARDF_GAIN_REMEMBER:
 			gSubMenuSelection = gARDFGainRemember;
 			break;
@@ -1483,7 +1533,7 @@ static void MENU_Key_0_to_9(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 
 #ifdef ENABLE_ARDF
 
-	if (UI_MENU_GetCurrentMenuId() == MENU_ARDF_FOXDURATION)
+	if ( UI_MENU_GetCurrentMenuId() == MENU_ARDF_FOXDURATION )
 	{
 		uint32_t Duration10ms;
 
@@ -1899,7 +1949,7 @@ static void MENU_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
 
 #ifdef ENABLE_ARDF
 
-	if (UI_MENU_GetCurrentMenuId() == MENU_ARDF_FOXDURATION) 
+	if ( UI_MENU_GetCurrentMenuId() == MENU_ARDF_FOXDURATION )
 	{
 		int32_t duration = (Direction * 10) + gSubMenuSelection;
 		if (duration <= 99999) 
@@ -1917,7 +1967,7 @@ static void MENU_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
 		return;
 	}
 
-	if (UI_MENU_GetCurrentMenuId() == MENU_ARDF_CLOCK_CORR ) 
+	if ( UI_MENU_GetCurrentMenuId() == MENU_ARDF_CLOCK_CORR ) 
 	{
 		int16_t correction = Direction + gSubMenuSelection;
 		if (correction <= 500) 

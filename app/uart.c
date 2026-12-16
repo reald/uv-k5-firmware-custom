@@ -297,6 +297,9 @@ static void CMD_051B(const uint8_t *pBuffer)
 		gFmRadioCountdown_500ms = fm_radio_countdown_500ms;
 	#endif
 
+	if ( pCmd->Size > sizeof(Reply.Data.Data) )
+		return;
+
 	memset(&Reply, 0, sizeof(Reply));
 	Reply.Header.ID   = 0x051C;
 	Reply.Header.Size = pCmd->Size + 4;
@@ -392,6 +395,11 @@ static void CMD_0543(void)
 static void CMD_0544(const uint8_t *pBuffer)
 {
 	const CMD_0544_t *pCmd = (const CMD_0544_t *)pBuffer;
+
+	if ( pCmd->Header.Size != sizeof(CMD_0544_t) )
+	{
+		return;
+	}
 
 	gARDFClockCorrAddTicksPerMin = LIMIT_TO_RANGE(pCmd->ARDFClockCorrAddTicksPerMin, -500, 500);
 

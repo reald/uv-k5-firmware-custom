@@ -1,4 +1,4 @@
-# Open Quansheng UV-K5/K6/5R version 1 firmware with 2m and 70cm ARDF support
+# ARDF - Amateur Radio Direction Finding with Quansheng UV-Kx Version 1 Radios
 
 This is all based on [egzumer custom firmware](https://github.com/egzumer/uv-k5-firmware-custom)!
 
@@ -81,7 +81,7 @@ NOT COMPATIBLE with this project but **alternative firmware available**:
 NOT COMPATIBLE:
 * Quansheng TK-11 / TK-11(8) :x:
 * Similar looking baofeng radios :x:
-
+* Quansheng UV-K10 Pro: Not supported (yet)
 
 ## ARDF Feature Manual
 
@@ -137,9 +137,9 @@ stepping by pressing **UP/DOWN keys**. Smaller values have lower sensitivity. Us
 
 That's it.
 
-<img src="images/df1.jpg" width=400 />
+<img src="images/df_screen.png" width=400 />
 
-Main screen in "DF Simple" mode. Gain step 5 is used, received signal strength is 062 (the higher the stronger the signal).
+Main screen in "DF Simple" mode. Gain step 5 is used, received signal strength is 114 (the higher the stronger the signal).
 A means "VFO A" (can be A or B, does not matter), "AM" means amplitude demodulation (selected in the menu before),
 "U-" means lowest bandwidth (can be "N-", "N" or "W", too. Does not really matter.). 433.920 is the selected frequency (433.92 MHz).
 
@@ -180,18 +180,16 @@ Modify with UP/DOWN key in 0.1s steps or enter value as *5 digit number* in 1/10
 <img src="images/ardf_screen.png" width=800 />
 
 This pictures shows the radio screen if ARDF mode is enabled. The battery voltage is 8.54V. The second (big) line shows
-active fox (2), seconds left in this fox cycle (5), chosen gain index (0) and the raw received signal strength indicator (RSSI, 151 here).
+active fox (2), seconds left in this fox cycle (5), chosen gain index (0) and the predicted distance to the fox (150m here).
 
 The **bold line** below show the settings for the **active VFO**:
 VFO "A", demodulation "AM", bandwidth mode "W" (wide) and receiving frequency "144.525 MHz".
 
 In the middle the signal strength is shown: -93 dBm / S9 and a strength bar. The value at the end of the line is called *RSSI0* (151). It is
-used for distance calculation and distance calibration. It adds the influence of the selected attenuation (gain index) to the raw RSSI value.
+used for distance calculation and distance calibration ([details see below](#Fox-distance-prediction-and-calibration)).
 
 For the active VFO (A) the gain remember mode (details below) is active so the gain index history table for up to 5 foxes is shown. The active fox number is bold.
-The last column behind the gain remember table shows a rough prediction of the distance to the fox (100m).
-It is roughly estimated out of the normalized signal strength "RSSI0".
-If the received signal is too weak no prediction is shown.
+The last column behind the gain remember table shows the raw received signal strength indicator (RSSI, 100 here).
 
 The last line shows the configuration for the **inactive VFO**. It is recommended to put the fox settings in VFO A and the return beacon on VFO B.
 By long pressing "2 A/B" key can quickly be switched between both configurations.
@@ -200,12 +198,16 @@ The manual gain index (attenuation) value can be chosen with UP/DOWN keys. Small
 
 To get even more attenuation negative gain indexes were introduced:
 
-* -1 disables the input LNA
-* -2 and -3 tune to the second/third harmonic frequency (if the radio can receive this range)
+  * -1 disables the input LNA and adds 15dB gain
+  * -2 disables the input LNA with no gain
+  * -3 and -4 tune to the second/third harmonic frequency (if the radio can receive this range)
 
-All methods give you a huge additional attenuation and can be used to prevent overdriving the receiver.
+These methods give you a huge additional attenuation and can be used to prevent overdriving the receiver.
 Use this only close to a transmitter if the RSSI value is rising above 200.
 Be aware that the radiation pattern of your antenna might be different when receiving harmonics.
+
+> [!Note]
+> I'm thinking of removing the tuning to harmonics feature because disabling input LNA seems sufficient. Please report your experiences!
 
 On system boot the device starts with active fox number 1 and full duration time left. In menu "ActFox" the active fox can be changed.
 The timer can be reset in menu "TiRst". Select "TiRst" with "M"-key, a triangle appears. Another press on "M"-key will reset the timer.
@@ -214,6 +216,19 @@ Use this for synchronization. Active fox and timer are shown on the top in the s
 To get a notice if the fox cycle is ending soon a beep sound can be played. The number of seconds for this tone before
 the ending of a fox cycle can be configured in menu "EndSig" (1..30s or "off" for no signal). Please read the [headphone section](#headphones)
 before activating this feature with headphones.
+
+
+#### Fox distance prediction and calibration ####
+The distance to the fox is calculated out of a simple model: A change of 30dB in signal strength in a forest is a factor of 10 in distance. This is only
+a rough model. The real signal strength highly depends on the topology of the area and can vary a lot especially in hilly areas. So **do not overestimate
+the predicted value**. If the received signal is too weak no prediction is shown.
+
+The signal strength highly depends on the real transmitted power of the fox and the antenna at your receiver. To calibrate this combination place yourself
+100m away from a transmitting fox. Choose a gain index as low as possible (preferable 0, but NOT negative!). Point your antenna directly to the fox.
+Watch the RSSI0 value (right from the signal strength bar, above the predicted distance) if the fox is transmitting its identifier. Enter the
+observed peak value in the "RSS100" menu.
+If the shown distance values are too low, increase the value of RSS100. If the shown distance values are too high, decrease the value of RSS100.
+The resolution is 0.5dB. A value of 0 disables distance prediction completely.
 
 
 #### Gain Remember Mode ####
@@ -232,19 +247,6 @@ different gains in different time slots.)
 You can quickly switch between both VFOs by long pressing "2 (A/B)" or a configured function key (see below).
 
 If gain remember is not activated on the actual VFO or "no timing" is selected (NumFox=0), no gain index history is shown in the lower part of the screen.
-
-
-#### Fox distance prediction and calibration ####
-The distance to the fox is calculated out of a simple model: A change of 30dB in signal strength in a forest is a factor of 10 in distance. This is only
-a rough model. The real signal strength highly depends on the topology of the area and can vary a lot especially in hilly areas. So don´t overestimate
-the predicted value.
-
-The signal strength highly depends on the real transmitted power of the fox and the antenna at your receiver. To calibrate this combination place yourself
-100m away from a transmitting fox. Choose a gain index as low as possible (preferable 0, but NOT negative!). Point your antenna directly to the fox.
-Watch the RSSI0 value (right from the signal strength bar, above the predicted distance) if the fox is transmitting its identifier. Enter the
-observed peak value in the "RSS100" menu.
-If the shown distance values are too low, increase the value of RSS100. If the shown distance values are too high, decrease the value of RSS100.
-The resolution is 0.5dB. A value of 0 disables distance prediction completely.
 
 
 #### Clock Correction ####
