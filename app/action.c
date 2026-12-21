@@ -368,6 +368,17 @@ void ACTION_FM(void)
 			return;
 		}
 
+#ifdef ENABLE_ARDF
+				// Do not start broadcast FM while a VFO reception is already active.
+		if (FUNCTION_IsRx())
+		{
+			gARDFPlayBeep = true;
+			AUDIO_PlayBeep(BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL);
+			gARDFPlayBeep = false;
+			return;
+		}
+#endif
+
 		gMonitor = false;
 
 		RADIO_SelectVfos();

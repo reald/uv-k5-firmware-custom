@@ -43,8 +43,8 @@
 #define ARDF_DEFAULT_RSSI0AT100M 115
 
 #define ARDF_RSSI0_MAX 226
-#define ARDF_LNA_OFF_ATTEN_DB_VHF 55 // VHF: signal with input lna off is very roughly about 44 dB lower. todo: make calibrateable
-#define ARDF_LNA_OFF_ATTEN_DB_UHF 40 // UHF: signal with input lna off is very roughly about 33 dB lower. todo: make calibrateable
+#define ARDF_LNA_OFF_ATTEN_DB_VHF 44 // VHF: signal with input lna off is very roughly about 44 dB lower. todo: make calibrateable
+#define ARDF_LNA_OFF_ATTEN_DB_UHF 29 // UHF: signal with input lna off is very roughly about 29 dB lower. todo: make calibrateable
 #define ARDF_LNA_OFF_WITH_GAIN_GAINIDX 3 // gain index in lna off with gain mode. 3 => 15dB
 
 #define ARDF_CLOCK_CORR_TICKS_PER_MIN (+00) // default clock correction
