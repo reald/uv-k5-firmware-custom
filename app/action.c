@@ -369,7 +369,7 @@ void ACTION_FM(void)
 		}
 
 #ifdef ENABLE_ARDF
-				// Do not start broadcast FM while a VFO reception is already active.
+		// Do not start broadcast FM while a VFO reception is already active.
 		if (FUNCTION_IsRx())
 		{
 			gARDFPlayBeep = true;
