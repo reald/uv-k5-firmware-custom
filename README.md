@@ -221,7 +221,7 @@ before activating this feature with headphones.
 #### Fox distance prediction and calibration ####
 The distance to the fox is calculated out of a simple model: A change of 30dB in signal strength in a forest is a factor of 10 in distance. This is only
 a rough model. The real signal strength highly depends on the topology of the area and can vary a lot especially in hilly areas. So **do not overestimate
-the predicted value**. If the received signal is too weak no prediction is shown.
+the predicted value** especially when using negative gain indexes! If the received signal is too weak no prediction is shown.
 
 The signal strength highly depends on the real transmitted power of the fox and the antenna at your receiver. To calibrate this combination place yourself
 100m away from a transmitting fox. Choose a gain index as low as possible (preferable 0, but NOT negative!). Point your antenna directly to the fox.
